@@ -1,15 +1,10 @@
-/************************************************
- * @file    tpc_slave.h
- * @brief   Modbus RTU从站，适配固定版本rs485.h(MAX485 USART3)
- * @author  MO wenzhi
- * @version V2.0
- * @date    2026.10.17
- * @note    使用rs485.h原生API，不新增任何驱动函数
- ***********************************************/
 #include "tpc_slave.h"
 #include "bsp_rs485.h"
 #include <string.h>
-#include "app_main.h"
+#include "selvage_driver.h"
+#include "pinch_driver.h"
+#include "scissor_driver.h"
+#include "bsp_flash.h"
 
 // Modbus RTU 3.5字符静默超时(ms)，9600=5ms，19200=3ms
 #define MODBUS_FRAME_INTERVAL_MS    1

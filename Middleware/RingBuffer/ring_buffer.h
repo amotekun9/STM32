@@ -5,9 +5,8 @@
 extern "C" {
 #endif
 
-#include <stdint.h>
+#include "stm32f1xx_hal.h"
 #include <stdbool.h>
-#include <stddef.h>
 
 /**
   * @brief 通用环形缓冲区结构体定义

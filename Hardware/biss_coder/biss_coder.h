@@ -7,10 +7,8 @@ extern "C" {
 
 #include "stdbool.h"
 #include "stm32f1xx_hal.h"
-#include "bsp_delay.h"
-#include "bsp_usart.h"
 
-#define BISS_CLK_HIGH()      HAL_GPIO_WritePin(GPIOA, GPIO_PIN_1, GPIO_PIN_SET)
+#define BISS_CLK_HIGH()    HAL_GPIO_WritePin(GPIOA, GPIO_PIN_1, GPIO_PIN_SET)
 #define BISS_CLK_LOW()     HAL_GPIO_WritePin(GPIOA, GPIO_PIN_1, GPIO_PIN_RESET)
 #define BISS_DAT_STATUS()  HAL_GPIO_ReadPin(GPIOA, GPIO_PIN_3)
 
@@ -18,7 +16,6 @@ extern "C" {
 // 半周期 100ns 对应 5MHz 时钟频率 (28bit 数据只需 5.6us)
 // 如果信号受干扰，可微调为 200ns ~ 250ns (对应 2.5MHz ~ 2MHz)
 #define BISS_CLK_HALF_PERIOD_NS   50
-
 
 uint16_t ReadAngle(uint32_t read_biss_frame);//只保留角度值16bit
 uint32_t ReadAngle_UltraFast(void);		//极限速率读取，只保留角度值

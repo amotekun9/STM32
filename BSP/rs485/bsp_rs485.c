@@ -1,4 +1,5 @@
 #include "bsp_rs485.h"
+#include "bsp_delay.h"
 
 /* --- 静态分配私有缓冲区与实例 (安全、不占用栈空间、生命周期永久) --- */
 static uint8_t vfd_dma_buf[RS485_RX_DMA_BUF_SIZE];

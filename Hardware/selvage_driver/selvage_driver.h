@@ -8,8 +8,6 @@ extern "C" {
 #include "canopen.h"
 #include "tpc_slave.h"
 
-#define SELVAGE_SAMPLE_MS  80	//绞边采样周期
-
 void canopen_selvage_nosave_async_pdo_pp_mode_init(CIA402_Node_t *node);
 void canopen_selvage_nosave_sync_pdo_pp_mode_init(CIA402_Node_t *node);
 void canopen_selvage_nosave_async_pdo_pv_mode_init(CIA402_Node_t *node);

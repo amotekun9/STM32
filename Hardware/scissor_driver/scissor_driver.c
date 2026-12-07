@@ -1,16 +1,11 @@
 #include "scissor_driver.h"
+#include "bsp_delay.h"
+#include "tpc_slave.h"
+#include <stdbool.h>
 
-#define SCISSOR_PC8_PORT  GPIOC
-#define SCISSOR_PC8_PIN   GPIO_PIN_8
-#define SCISSOR_PC9_PORT  GPIOC
-#define SCISSOR_PC9_PIN   GPIO_PIN_9
-
-typedef enum
-{
-    SCISSOR_IDLE = 0,
-    SCISSOR_OPEN_RUNNING,
-    SCISSOR_CLOSE_RUNNING
-} Scissor_StateTypeDef;
+extern int32_t encoder_cnt;
+extern UploadData_t g_upload_data;
+extern bool scissor_stop;
 
 // 必须加 volatile，防止主循环与中断之间产生编译器缓存优化问题
 static volatile Scissor_StateTypeDef scissor_state = SCISSOR_IDLE;
@@ -72,7 +67,11 @@ void scissor_window_check(const uint16_t pulse_us, const uint8_t offset_encoder_
 	if (( ((encoder_cnt>= modbus_holding_reg[4]) && (encoder_cnt <= modbus_holding_reg[4] + offset_encoder_cnt)) )
 		|| ( ((encoder_cnt >= -(modbus_holding_reg[4] + offset_encoder_cnt)) && (encoder_cnt <= -modbus_holding_reg[4])) ) )
     {
-        if (win_close_latch == 0)	// 若本圈还没有触发过闭合
+        if (win_close_latch == 0 && scissor_stop)	// 若本圈还没有触发过闭合
+        {
+            scissor_stop = 0;
+        }
+		else if (win_close_latch == 0 && scissor_stop == 0)	// 若本圈还没有触发过闭合
         {
             scissor_close_trig(pulse_us);	// 触发闭合动作（驱动板信号②）
             win_close_latch = 1;	// 置位锁存，防止本圈内由于多次中断重复触发

@@ -27,10 +27,10 @@ void delay_init(uint16_t sysclk)
      */
     CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;
 
-		/* 2. 清零周期计数器（确保从一个已知状态开始） */
-		DWT->CYCCNT = 0;	 
+	/* 2. 清零周期计数器（确保从一个已知状态开始） */
+	DWT->CYCCNT = 0;	 
 		
-		/* 3.使能 DWT 周期计数器 */
+	/* 3.使能 DWT 周期计数器 */
     DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk;
 }
 

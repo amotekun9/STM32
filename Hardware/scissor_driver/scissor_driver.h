@@ -6,11 +6,18 @@ extern "C" {
 #endif
 
 #include "stm32f1xx_hal.h"
-#include "bsp_delay.h"
-#include "tpc_slave.h"
 
-extern int32_t encoder_cnt;
-extern UploadData_t g_upload_data;
+#define SCISSOR_PC8_PORT  GPIOC
+#define SCISSOR_PC8_PIN   GPIO_PIN_8
+#define SCISSOR_PC9_PORT  GPIOC
+#define SCISSOR_PC9_PIN   GPIO_PIN_9
+
+typedef enum
+{
+    SCISSOR_IDLE = 0,
+    SCISSOR_OPEN_RUNNING,
+    SCISSOR_CLOSE_RUNNING
+} Scissor_StateTypeDef;
 
 void scissor_init(void);
 void scissor_open_trig(uint16_t ms);

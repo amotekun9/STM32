@@ -1,17 +1,9 @@
-/**
- * @file    canopen.h
- * @brief   CANopen CiA 301 / CiA 402 轻量级运动控制协议栈头文件
- * @details 提供标准 CANopen 报文宏定义、对象字典索引、节点状态结构体及核心 API 声明
- */
-
 #ifndef _CANOPEN_H
 #define _CANOPEN_H
 
-#include <stdint.h>
+#include "stm32f1xx_hal.h"
 #include <stdbool.h>
-#include <string.h>
-#include "bsp_delay.h"
-#include <stdlib.h>
+
 
 #ifdef __cplusplus
 extern "C" {
@@ -149,7 +141,6 @@ CO_Err_t CIA402_SetOpMode(CIA402_Node_t *node, OpMode_t mode);
 CO_Err_t CIA402_ServoDisable(CIA402_Node_t *node);                          
 CO_Err_t CIA402_PPMoveTo(CIA402_Node_t *node, int32_t target_pos, bool is_absolute); 
 CO_Err_t CIA402_SetPDO_Enable(CIA402_Node_t *node, bool is_tx, uint8_t pdo_index, bool enable, uint16_t cob_id);
-CO_Err_t CIA402_PP_DebugMove(CIA402_Node_t *node, int32_t target_pos, uint32_t profile_vel, uint32_t accel, uint32_t decel, bool is_absolute);
 CO_Err_t CIA402_SetTargetSpeed(CIA402_Node_t *node, int32_t target_vel);
 CO_Err_t CIA402_SetProfileAcceleration(CIA402_Node_t *node, uint32_t accel);
 CO_Err_t CIA402_SetProfileDeceleration(CIA402_Node_t *node, uint32_t decel);
@@ -178,6 +169,10 @@ CO_Err_t CIA402_MapRxPDO1_TargetPosAndProfileVel(CIA402_Node_t *node);
 CO_Err_t CANopen_SendRxPDO1_TargetPosAndProfileVel(CIA402_Node_t *node, int32_t target_pos, uint32_t profile_vel);
 CO_Err_t CIA402_MapRxPDO1_ControlwordAndProfileVel(CIA402_Node_t *node);
 CO_Err_t CANopen_SendRxPDO1_ControlwordAndProfileVel(CIA402_Node_t *node, uint16_t ctrl_word, uint32_t profile_vel);
+CO_Err_t CIA402_MapRxPDO1_ControlwordAndTargetVel(CIA402_Node_t *node);
+CO_Err_t CANopen_SendRxPDO1_ControlwordAndTargetVel(CIA402_Node_t *node, uint16_t ctrl_word, int32_t target_vel);
+CO_Err_t CIA402_MapRxPDO1_OnlyTargetVel(CIA402_Node_t *node);
+CO_Err_t CANopen_SendRxPDO1_OnlyTargetVel(CIA402_Node_t *node, int32_t target_vel);
 
 /* 1. TxPDO1 仅映射控制字 (0x6041, 16位) */
 CO_Err_t CIA402_MapTxPDO1_OnlyStatusword(CIA402_Node_t *node);

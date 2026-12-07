@@ -1,4 +1,5 @@
 #include "vfd_driver.h"
+#include "modbus_rtu.h"
 
 /* 变频器专属的接收解析缓冲区 (静态私有，安全隔离) */
 static uint8_t vfd_rx_buf[128];

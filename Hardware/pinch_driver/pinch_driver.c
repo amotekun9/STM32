@@ -1,6 +1,8 @@
 #include "pinch_driver.h"
-#include "app_main.h"
 #include "canopen.h"
+#include "spindle_coder.h"
+#include "bsp_delay.h"
+#include <string.h>
 
 /************************ 工具宏 ************************/
 #define LSB(x)         ((uint8_t)((x) & 0xFF))
@@ -210,7 +212,7 @@ CO_Err_t CANOPEN_Motor_SetTorqueMaxCurrent(CAN_Step_Node_t *node, uint32_t curr_
 
 /**
  * @brief  电子夹纱器电机任务，放在主循环while(1)轮询调用
- * @note   依赖全局变量：encoder_rpm、target_speed_N、target_speed_O、g_step_node
+ * @note   依赖全局变量：encoder_abs_rpm、target_speed_N、target_speed_O、g_step_node
  */
 void Pinch_Motor_task(void)
 {
@@ -225,7 +227,7 @@ void Pinch_Motor_task(void)
     target_cnt_N = current_encoder_cnt / 4;
     z_trigger_flag = 0;
 
-    now_run_sta = (encoder_rpm > RPM_STOP_THRESHOLD) ? 1 : 0;
+    now_run_sta = (encoder_abs_rpm > RPM_STOP_THRESHOLD) ? 1 : 0;
 
     if(g_work_state == WORK_STATE_JOG)
     {
@@ -299,11 +301,4 @@ void Pinch_Motor_task(void)
         }
     }
 }
-
-
-
-
-
-
-
 

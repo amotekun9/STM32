@@ -1,12 +1,9 @@
 #ifndef _PINCH_DRIVER_H
 #define _PINCH_DRIVER_H
-#include <stdint.h>
+
+#include "stm32f1xx_hal.h"
 #include <stdbool.h>
 #include "bsp_can.h"
-#include <string.h>
-#include <stdlib.h>
-#include "canopen.h"
-
 
 #ifdef __cplusplus
 extern "C" {

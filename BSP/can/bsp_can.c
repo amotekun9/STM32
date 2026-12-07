@@ -1,4 +1,8 @@
 #include "bsp_can.h"
+#include <stdint.h>
+#include <string.h>
+#include "ring_buffer.h"
+#include "bsp_usart.h"
 
 /* ==================== 接收队列 ==================== */
 static CanFrame_t    g_can_rx_pool[CAN_RX_BUF_SIZE];
@@ -47,7 +51,7 @@ static uint8_t CAN_GetNodeIDFromCOBID(uint32_t cob_id)
 bool BSP_CAN_Start(void)
 {
      /* 初始化接收队列 */
-//    RingBuffer_Init(&g_can_rx_queue, g_can_rx_pool, CAN_RX_BUF_SIZE, sizeof(CanFrame_t));
+    RingBuffer_Init(&g_can_rx_queue, g_can_rx_pool, CAN_RX_BUF_SIZE, sizeof(CanFrame_t));
 
     /* 初始化发送队列 */
     RingBuffer_Init(&g_can_tx_queue, g_can_tx_pool, CAN_TX_BUF_SIZE, sizeof(CanFrame_t));
@@ -381,8 +385,8 @@ static void App_CAN_TxComplete_Handler(CAN_HandleTypeDef *hcan, uint8_t mailbox_
         // TODO: 在这里编写你统一的发送成功逻辑
         // 例如：累加发送成功计数器、清除对应状态标志、或者通知 RTOS 任务
 	     send_int_cnt++;
-		 printf("send_int_cnt = %d\r\n", send_int_cnt);
-//         printf("Mailbox %d send success!\r\n", mailbox_id);
+//		 LOG_DBG("send_int_cnt = %d\r\n", send_int_cnt);
+//         LOG_DBG("Mailbox %d send success!\r\n", mailbox_id);
     }
 }
 

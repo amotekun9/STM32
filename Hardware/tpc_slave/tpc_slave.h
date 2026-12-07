@@ -1,12 +1,3 @@
-/************************************************
- * @file    tpc_slave.c
- * @brief   TPC从机处理程序
- * @author  MO wenzhi
- * @version V1.0
- * @date    2026.10.09
- * @note    
- ***********************************************/
- 
 #ifndef __TPC_SLAVE_H
 #define __TPC_SLAVE_H
 
@@ -15,9 +6,7 @@ extern "C" {
 #endif
 
 #include "stm32f1xx_hal.h"
-#include "bsp_rs485.h"
-#include "stdint.h"
-#include "pinch_driver.h"
+#include "canopen.h"
 
 /************************* 上报结构体（MCU → 触摸屏，xxx_up）*************************/
 typedef struct
@@ -50,8 +39,6 @@ typedef struct
 #define CTRL_CLAMP_STOP         12  // bit11：电子夹棍停止
 
 
-
-
 #define MODBUS_SLAVE_ADDR       1
 #define MODBUS_RX_BUF_SIZE      128
 #define MODBUS_TX_BUF_SIZE      128
@@ -65,12 +52,9 @@ extern uint16_t modbus_holding_reg[];
 void ModbusHolding_RefreshUpload(void);
 // Modbus指令解析函数（放在主循环调用）
 void Modbus_CmdParse(void);
-
 void modbus_slave_task(void);
 void modbus_slave_init(void);
-
 void Clamp_Jog_SingleStep(CAN_Step_Node_t *pNode, int8_t dir);
-
 
 #ifdef __cplusplus
 }

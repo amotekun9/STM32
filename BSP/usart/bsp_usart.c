@@ -1,9 +1,10 @@
 #include "bsp_usart.h"
 #include <stdio.h>
 #include <stdarg.h>
+#include "spindle_coder.h"
+#include "tpc_slave.h"
 
 uint8_t usart_rx_byte;
-static char print_buf[PRINT_BUF_LEN];
 
 /******************************************************************************************/
 /* 加入以下代码, 支持printf函数, 而不需要选择use MicroLIB */
@@ -108,11 +109,18 @@ void Usart_SendArray(const uint8_t *pData, uint16_t Size)
     }
 }
 
-void DebugPrint(const char *fmt, ...)
+extern int32_t into_send_selvage_delta;
+extern int32_t left_targe_speed_main_debug;
+extern int32_t right_targe_speed_main_debug;
+void DebugLog(void)
 {
-    va_list args;
-    va_start(args, fmt);
-    vsnprintf(print_buf, PRINT_BUF_LEN, fmt, args);
-    va_end(args);
-    Usart_SendString((uint8_t *)print_buf);
+	if (main_debug)
+	{
+		LOG_DBG("angle=%d,left_sel_angle=%d,left_rel_pos=%d,rpm = %d,send_cnt = %d\n",encoder_angle,g_upload_data.left_edge_pos_up,left_rel_pos,encoder_abs_rpm,into_send_selvage_delta);
+		LOG_DBG("first_left = %d,first_right = %d,left_delta = %d,right_delta = %d,encoder_rmp=%d\n",target_left_pos,target_right_pos,z_flag_left_delta_pos,z_flag_right_delta_pos,encoder_rmp);
+		LOG_DBG("left_targe_speed = %d,right_targe_speed = %d\n",left_targe_speed_main_debug,right_targe_speed_main_debug);
+		LOG_DBG("z_flag_left_angle_main_debug = %d,z_flag_right_angle_main_debug = %d\n\n",z_flag_left_angle_main_debug,z_flag_right_angle_main_debug);
+		main_debug = 0;
+	}
 }
+

@@ -7,11 +7,7 @@ extern "C" {
 
 #include "stm32f1xx_hal.h"
 #include <stdbool.h>
-#include <stdint.h>
-#include <string.h>
 #include "canopen.h"
-#include "ring_buffer.h"
-#include "bsp_usart.h"
 
 /* 引用 CiA402 协议栈头文件，使用 CanFrame_t 和 CIA402_Node_t */
 

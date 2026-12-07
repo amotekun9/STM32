@@ -5,10 +5,8 @@
 extern "C" {
 #endif
 
-#include <stdint.h>
+#include "stm32f1xx_hal.h"
 #include <stdbool.h>
-#include <string.h>
-#include "bsp_rs485.h"  /* 引入 RS485 底层驱动以实现一键控制 */
 
 /*********************** Modbus 从机地址定义 ***********************/
 #define DOWNLINK_VFD_ADDR		0x01	/*变频器地址*/

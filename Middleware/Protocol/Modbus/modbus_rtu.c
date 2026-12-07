@@ -1,4 +1,5 @@
 #include "modbus_rtu.h"
+#include "bsp_rs485.h"
 
 /**
   * @brief  查表/算表法计算 Modbus CRC16 (低字节在前，高字节在后)

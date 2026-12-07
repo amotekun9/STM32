@@ -1,10 +1,8 @@
 #include "bsp_flash.h"
-#include "app_main.h"
+#include "tpc_slave.h"
 
-// 外部上传结构体，存放需要持久化的工艺参数
-extern UploadData_t g_upload_data;
-// Modbus寄存器数组，参数加载后同步到寄存器
-extern uint16_t modbus_holding_reg[];
+extern UploadData_t g_upload_data;	// 外部上传结构体，存放需要持久化的工艺参数
+extern uint16_t modbus_holding_reg[];	// Modbus寄存器数组，参数加载后同步到寄存器
 
 /**
  * @brief  读取Flash数据（Flash读不需要解锁，直接地址访问）

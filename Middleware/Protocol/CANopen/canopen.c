@@ -6,6 +6,9 @@
 
 #include "canopen.h"
 #include "selvage_driver.h"
+#include "bsp_delay.h"
+#include <string.h>
+
 /* 字节提取宏定义 (小端模式拆分) */
 #define LSB(x)      ((uint8_t)((x) & 0xFF))         /* 获取 16 位数据的低字节 */
 #define MSB(x)      ((uint8_t)(((x) >> 8) & 0xFF))    /* 获取 16 位数据的高字节 */
@@ -447,42 +450,6 @@ CO_Err_t CIA402_SetPDO_Enable(CIA402_Node_t *node, bool is_tx, uint8_t pdo_index
 }
 
 /**
- * @brief  PP 模式一键综合调试函数 (组合下发运行模式、速度、加减速、目标位置并触发)
- */
-CO_Err_t CIA402_PP_DebugMove(CIA402_Node_t *node, int32_t target_pos, uint32_t profile_vel, uint32_t accel, uint32_t decel, bool is_absolute)
-{
-    if (!node)
-    {
-        return CO_ERROR_PARAM;
-    }
-
-    /* 1. 确保当前切换为 PP 模式 (0x6060 = 1) */
-    CANopen_SDO_Write8(node, OD_OP_MODE, 0, (uint8_t)OP_PROFILE_POS);
-    
-    /* 2. 下发 PP 模式三大运动学参数 */
-    CANopen_SDO_Write32(node, 0x6081, 0, profile_vel);  /* 轮廓速度 (0x6081) */
-    CANopen_SDO_Write32(node, 0x6083, 0, accel);        /* 加速度斜率 (0x6083) */
-    CANopen_SDO_Write32(node, 0x6084, 0, decel);        /* 减速时间斜率 (0x6084) */
-    
-    /* 3. 写入目标位置 (0x607A) */
-    CANopen_SDO_Write32(node, OD_TARGET_POS, 0, (uint32_t)target_pos);
-
-    /* 4. 组装控制字：使能输出 (0x000F) 并拉高 Bit 4 (New Setpoint) */
-    uint16_t ctrl = 0x000F; 
-    
-    if (is_absolute) {
-        ctrl &= ~CTRL_REL_POS; 
-    } else {
-        ctrl |= CTRL_REL_POS;  
-    }
-    
-    ctrl |= CTRL_NEW_SETPOINT; 
-
-    /* 通过 RxPDO2 将控制字与位置一体化下发 */
-    return CANopen_SendRxPDO2_Pos(node, ctrl, target_pos);
-}
-
-/**
  * @brief  设置目标速度 (Object 0x60FF，常用于 PV 模式)
  */
 CO_Err_t CIA402_SetTargetSpeed(CIA402_Node_t *node, int32_t target_vel)
@@ -594,27 +561,27 @@ CO_Err_t CIA402_MapRxPDO1_OnlyControlword(CIA402_Node_t *node)
     /* 1. 禁用 RxPDO1 (0x1400 sub 01) */
     err = CANopen_SDO_Write32(node, 0x1400, 0x01, cob_id | 0x80000000U);
     if (err != CO_OK) return err;
-	
+	delay_ms(6);
 
     /* 2. 清空映射表 (0x1600 sub 00 = 0) */
     err = CANopen_SDO_Write8(node, 0x1600, 0x00, 0x00);
     if (err != CO_OK) return err;
-	
+	delay_ms(6);
 
     /* 3. 写入 0x6040 (16位 = 0x10) -> 0x60400010U */
     err = CANopen_SDO_Write32(node, 0x1600, 0x01, 0x60400010U);
     if (err != CO_OK) return err;
-	
+	delay_ms(6);
 
     /* 4. 设置映射个数为 1 */
     err = CANopen_SDO_Write8(node, 0x1600, 0x00, 0x01);
     if (err != CO_OK) return err;
-	
+	delay_ms(6);
 
     /* 5. 重新使能 RxPDO1 */
     err = CANopen_SDO_Write32(node, 0x1400, 0x01, cob_id);
     if (err != CO_OK) return err;
-	
+	delay_ms(6);
 
     return CO_OK;
 }
@@ -645,27 +612,33 @@ CO_Err_t CIA402_MapRxPDO1_ControlwordAndPos(CIA402_Node_t *node)
     /* 1. 禁用 RxPDO1 (通信参数 0x1400 sub 01，Bit31 置 1) */
     err = CANopen_SDO_Write32(node, 0x1400, 0x01, cob_id | 0x80000000U);
     if (err != CO_OK) return err;
-		delay_ms(6);
+	delay_ms(6);
+	
     /* 2. 清空当前映射表 (0x1600 sub 00 = 0) */
     err = CANopen_SDO_Write8(node, 0x1600, 0x00, 0x00);
     if (err != CO_OK) return err;
 	delay_ms(6);
+	
     /* 3. 写入第 1 个映射对象：0x6040 (控制字，16位 = 0x10) -> 0x60400010U */
     err = CANopen_SDO_Write32(node, 0x1600, 0x01, 0x60400010U);
     if (err != CO_OK) return err;
 	delay_ms(6);
+	
     /* 4. 写入第 2 个映射对象：0x607A (目标位置，32位 = 0x20) -> 0x607A0020U */
     err = CANopen_SDO_Write32(node, 0x1600, 0x02, 0x607A0020U);
     if (err != CO_OK) return err;
 	delay_ms(6);
+	
     /* 5. 设置映射个数为 2 (0x1600 sub 00 = 2) */
     err = CANopen_SDO_Write8(node, 0x1600, 0x00, 0x02);
     if (err != CO_OK) return err;
 	delay_ms(6);
+	
     /* 6. 重新使能 RxPDO1 (写入正常的 COB-ID，Bit 31 清 0) */
     err = CANopen_SDO_Write32(node, 0x1400, 0x01, cob_id);
     if (err != CO_OK) return err;
 	delay_ms(6);
+	
     return CO_OK;
 }
 
@@ -708,37 +681,37 @@ CO_Err_t CIA402_MapRxPDO1_ControlwordModeAndVel(CIA402_Node_t *node)
     /* 1. 禁用 RxPDO1 (通信参数 0x1400 sub 01，Bit31 置 1) */
     err = CANopen_SDO_Write32(node, 0x1400, 0x01, cob_id | 0x80000000U);
     if (err != CO_OK) return err;
-	
+	delay_ms(6);
 
     /* 2. 清空当前映射表 (0x1600 sub 00 = 0) */
     err = CANopen_SDO_Write8(node, 0x1600, 0x00, 0x00);
     if (err != CO_OK) return err;
-	
+	delay_ms(6);
 
     /* 3. 写入第 1 个映射对象：0x6040 (控制字，16位 = 0x10) -> 0x60400010U */
     err = CANopen_SDO_Write32(node, 0x1600, 0x01, 0x60400010U);
     if (err != CO_OK) return err;
-	
+	delay_ms(6);
 
     /* 4. 写入第 2 个映射对象：0x6060 (运行模式，8位 = 0x08) -> 0x60600008U */
     err = CANopen_SDO_Write32(node, 0x1600, 0x02, 0x60600008U);
     if (err != CO_OK) return err;
-	
+	delay_ms(6);
 
     /* 5. 写入第 3 个映射对象：0x60FF (目标速度，32位 = 0x20) -> 0x60FF0020U */
     err = CANopen_SDO_Write32(node, 0x1600, 0x03, 0x60FF0020U);
     if (err != CO_OK) return err;
-	
+	delay_ms(6);
 
     /* 6. 设置映射个数为 3 (0x1600 sub 00 = 3) */
     err = CANopen_SDO_Write8(node, 0x1600, 0x00, 0x03);
     if (err != CO_OK) return err;
-	
+	delay_ms(6);
 
     /* 7. 重新使能 RxPDO1 (写入正常的 COB-ID，Bit 31 清 0) */
     err = CANopen_SDO_Write32(node, 0x1400, 0x01, cob_id);
     if (err != CO_OK) return err;
-	
+	delay_ms(6);
 
     return CO_OK;
 }
@@ -785,32 +758,32 @@ CO_Err_t CIA402_MapRxPDO1_TargetPosAndProfileVel(CIA402_Node_t *node)
     /* 1. 禁用 RxPDO1 (通信参数 0x1400 sub 01，Bit31 置 1) */
     err = CANopen_SDO_Write32(node, 0x1400, 0x01, cob_id | 0x80000000U);
     if (err != CO_OK) return err;
-	
+	delay_ms(6);
 
     /* 2. 清空当前映射表 (0x1600 sub 00 = 0) */
     err = CANopen_SDO_Write8(node, 0x1600, 0x00, 0x00);
     if (err != CO_OK) return err;
-	
+	delay_ms(6);
 
     /* 3. 写入第 1 个映射对象：0x607A (目标位置，32位 = 0x20) -> 0x607A0020U */
     err = CANopen_SDO_Write32(node, 0x1600, 0x01, 0x607A0020U);
     if (err != CO_OK) return err;
-	
+	delay_ms(6);
 
     /* 4. 写入第 2 个映射对象：0x6081 (轮廓速度，32位 = 0x20) -> 0x60810020U */
     err = CANopen_SDO_Write32(node, 0x1600, 0x02, 0x60810020U);
     if (err != CO_OK) return err;
-	
+	delay_ms(6);
 
     /* 5. 设置映射个数为 2 (0x1600 sub 00 = 2) */
     err = CANopen_SDO_Write8(node, 0x1600, 0x00, 0x02);
     if (err != CO_OK) return err;
-	
+	delay_ms(6);
 
     /* 6. 重新使能 RxPDO1 (写入正常的 COB-ID，Bit 31 清 0) */
     err = CANopen_SDO_Write32(node, 0x1400, 0x01, cob_id);
     if (err != CO_OK) return err;
-	
+	delay_ms(6);
 
     return CO_OK;
 }
@@ -855,26 +828,32 @@ CO_Err_t CIA402_MapRxPDO1_ControlwordAndProfileVel(CIA402_Node_t *node)
     /* 1. 禁用 RxPDO1 (通信参数 0x1400 sub 01，Bit31 置 1) */
     err = CANopen_SDO_Write32(node, 0x1400, 0x01, cob_id | 0x80000000U);
     if (err != CO_OK) return err;
-
+	delay_ms(6);
+	
     /* 2. 清空当前映射表 (0x1600 sub 00 = 0) */
     err = CANopen_SDO_Write8(node, 0x1600, 0x00, 0x00);
     if (err != CO_OK) return err;
+	delay_ms(6);
 
     /* 3. 写入第 1 个映射对象：0x6040 (控制字，16位 = 0x10) -> 0x60400010U */
     err = CANopen_SDO_Write32(node, 0x1600, 0x01, 0x60400010U);
     if (err != CO_OK) return err;
+	delay_ms(6);
 
     /* 4. 写入第 2 个映射对象：0x6081 (轮廓速度，32位 = 0x20) -> 0x60810020U */
     err = CANopen_SDO_Write32(node, 0x1600, 0x02, 0x60810020U);
     if (err != CO_OK) return err;
+	delay_ms(6);
 
     /* 5. 设置映射个数为 2 (0x1600 sub 00 = 2) */
     err = CANopen_SDO_Write8(node, 0x1600, 0x00, 0x02);
     if (err != CO_OK) return err;
+	delay_ms(6);
 
     /* 6. 重新使能 RxPDO1 (写入正常的 COB-ID，Bit 31 清 0) */
     err = CANopen_SDO_Write32(node, 0x1400, 0x01, cob_id);
     if (err != CO_OK) return err;
+	delay_ms(6);
 
     return CO_OK;
 }
@@ -905,6 +884,136 @@ CO_Err_t CANopen_SendRxPDO1_ControlwordAndProfileVel(CIA402_Node_t *node, uint16
 }
 
 /**
+ * @brief  配置 RxPDO1 映射为复合对象：控制字 (0x6040) + 目标速度 (0x60FF)
+ * @details 对应 6 字节 RxPDO1 帧：前 2 字节控制字，后 4 字节目标速度
+ */
+CO_Err_t CIA402_MapRxPDO1_ControlwordAndTargetVel(CIA402_Node_t *node)
+{
+    if (!node) return CO_ERROR_PARAM;
+
+    CO_Err_t err;
+    uint32_t cob_id = 0x200 + node->node_id; /* RxPDO1 默认 COB-ID 基址 0x200 */
+
+    /* 1. 禁用 RxPDO1 (通信参数 0x1400 sub 01，Bit31 置 1) */
+    err = CANopen_SDO_Write32(node, 0x1400, 0x01, cob_id | 0x80000000U);
+    if (err != CO_OK) return err;
+	delay_ms(6);
+
+    /* 2. 清空当前映射表 (0x1600 sub 00 = 0) */
+    err = CANopen_SDO_Write8(node, 0x1600, 0x00, 0x00);
+    if (err != CO_OK) return err;
+	delay_ms(6);
+
+    /* 3. 写入第 1 个映射对象：0x6040 (控制字，16位 = 0x10) -> 0x60400010U */
+    err = CANopen_SDO_Write32(node, 0x1600, 0x01, 0x60400010U);
+    if (err != CO_OK) return err;
+	delay_ms(6);
+
+    /* 4. 写入第 2 个映射对象：0x60FF (目标速度，32位 = 0x20) -> 0x60FF0020U */
+    err = CANopen_SDO_Write32(node, 0x1600, 0x02, 0x60FF0020U);
+    if (err != CO_OK) return err;
+	delay_ms(6);
+
+    /* 5. 设置映射个数为 2 (0x1600 sub 00 = 2) */
+    err = CANopen_SDO_Write8(node, 0x1600, 0x00, 0x02);
+    if (err != CO_OK) return err;
+	delay_ms(6);
+
+    /* 6. 重新使能 RxPDO1 (写入正常的 COB-ID，Bit 31 清 0) */
+    err = CANopen_SDO_Write32(node, 0x1400, 0x01, cob_id);
+    if (err != CO_OK) return err;
+	delay_ms(6);
+
+    return CO_OK;
+}
+
+/**
+ * @brief  通过 RxPDO1 一次性下发控制字与目标速度 (6 字节)
+ */
+CO_Err_t CANopen_SendRxPDO1_ControlwordAndTargetVel(CIA402_Node_t *node, uint16_t ctrl_word, int32_t target_vel)
+{
+    if (!node) return CO_ERROR_PARAM;
+
+    CanFrame_t frame;
+    frame.cob_id = 0x200 + node->node_id; /* RxPDO1 COB-ID: 0x200 + Node_ID */
+    frame.data_len = 6;                   /* 前2字节控制字 + 后4字节目标速度 = 6 字节 */
+
+    /* 1. 前 2 字节：控制字 (0x6040) */
+    frame.data[0] = (uint8_t)(ctrl_word & 0xFF);
+    frame.data[1] = (uint8_t)((ctrl_word >> 8) & 0xFF);
+
+    /* 2. 后 4 字节：目标速度 (0x60FF) */
+    frame.data[2] = (uint8_t)(target_vel & 0xFF);
+    frame.data[3] = (uint8_t)((target_vel >> 8) & 0xFF);
+    frame.data[4] = (uint8_t)((target_vel >> 16) & 0xFF);
+    frame.data[5] = (uint8_t)((target_vel >> 24) & 0xFF);
+
+    node->control_word = ctrl_word;
+    return CAN_SendFrame(&frame) ? CO_OK : CO_ERROR_HW;
+}
+
+/**
+ * @brief  配置 RxPDO1 仅映射目标速度 (0x60FF, 32位)
+ * @details RxPDO1 通信参数索引为 0x1400，映射参数索引为 0x1600，默认 COB-ID 为 0x200 + Node_ID。
+ *          目标速度长度为 32 位 (0x20)，组合映射值为 0x60FF0020U。
+ */
+CO_Err_t CIA402_MapRxPDO1_OnlyTargetVel(CIA402_Node_t *node)
+{
+    if (!node) return CO_ERROR_PARAM;
+
+    CO_Err_t err;
+    uint32_t cob_id = 0x200 + node->node_id; /* RxPDO1 默认 COB-ID 基址 0x200 */
+
+    /* 1. 禁用 RxPDO1 (向通信参数 0x1400 sub 01 写入 Bit31 置 1 的 COB-ID) */
+    err = CANopen_SDO_Write32(node, 0x1400, 0x01, cob_id | 0x80000000U);
+    if (err != CO_OK) return err;
+	delay_ms(6);
+
+    /* 2. 将 RxPDO1 映射参数 0x1600 sub 00 设置为 0 (清空当前映射表) */
+    err = CANopen_SDO_Write8(node, 0x1600, 0x00, 0x00);
+    if (err != CO_OK) return err;
+	delay_ms(6);
+
+    /* 3. 写入唯一的映射对象：0x60FF (目标速度，32位 = 0x20) -> 组合格式: 0x60FF0020U */
+    err = CANopen_SDO_Write32(node, 0x1600, 0x01, 0x60FF0020U);
+    if (err != CO_OK) return err;
+	delay_ms(6);
+
+    /* 4. 将映射参数 0x1600 sub 00 设置为 1 (声明当前 RxPDO1 仅包含 1 个映射对象) */
+    err = CANopen_SDO_Write8(node, 0x1600, 0x00, 0x01);
+    if (err != CO_OK) return err;
+	delay_ms(6);
+
+    /* 5. 重新使能 RxPDO1 (写入正常的 COB-ID，Bit 31 清 0) */
+    err = CANopen_SDO_Write32(node, 0x1400, 0x01, cob_id);
+    if (err != CO_OK) return err;
+	delay_ms(6);
+
+    return CO_OK;
+}
+
+/**
+ * @brief  通过 RxPDO1 下发目标速度 (4 字节)
+ * @details RxPDO1 默认 COB-ID 为 0x200 + Node_ID，数据长度为 4 字节。
+ */
+CO_Err_t CANopen_SendRxPDO1_OnlyTargetVel(CIA402_Node_t *node, int32_t target_vel)
+{
+    if (!node) return CO_ERROR_PARAM;
+
+    CanFrame_t frame;
+    frame.cob_id = 0x200 + node->node_id; /* RxPDO1 COB-ID: 0x200 + Node_ID */
+    frame.data_len = 4;                   /* 仅包含 4 字节的目标速度 */
+
+    /* 写入 4 字节目标速度 (0x60FF，小端序) */
+    frame.data[0] = (uint8_t)(target_vel & 0xFF);
+    frame.data[1] = (uint8_t)((target_vel >> 8) & 0xFF);
+    frame.data[2] = (uint8_t)((target_vel >> 16) & 0xFF);
+    frame.data[3] = (uint8_t)((target_vel >> 24) & 0xFF);
+
+    return CAN_SendFrame(&frame) ? CO_OK : CO_ERROR_HW;
+}
+
+/**
  * @brief  配置 TxPDO1 仅映射状态字 (0x6041, 16位)
  * @details TxPDO1 通信参数索引为 0x1800，其映射参数索引为 0x1A00。
  *          状态字 0x6041 长度为 16 位 (0x10)，组合映射值为 0x60410010U。
@@ -919,27 +1028,27 @@ CO_Err_t CIA402_MapTxPDO1_OnlyStatusword(CIA402_Node_t *node)
     /* 1. 禁用 TxPDO1 (向通信参数 0x1800 sub 01 写入 Bit31 置 1 的 COB-ID) */
     err = CANopen_SDO_Write32(node, 0x1800, 0x01, cob_id | 0x80000000U);
     if (err != CO_OK) return err;
-	
+	delay_ms(6);
 	
     /* 2. 将 TxPDO1 映射参数 0x1A00 sub 00 设置为 0 (清空当前映射表) */
     err = CANopen_SDO_Write8(node, 0x1A00, 0x00, 0x00);
     if (err != CO_OK) return err;
-	
+	delay_ms(6);
 
     /* 3. 写入唯一的映射对象：0x6041 (状态字，16位 = 0x10) -> 组合格式: 0x60410010U */
     err = CANopen_SDO_Write32(node, 0x1A00, 0x01, 0x60410010U);
     if (err != CO_OK) return err;
-	
+	delay_ms(6);
 
     /* 4. 将映射参数 0x1A00 sub 00 设置为 1 (声明当前 TxPDO1 仅包含 1 个映射对象) */
     err = CANopen_SDO_Write8(node, 0x1A00, 0x00, 0x01);
     if (err != CO_OK) return err;
-	
+	delay_ms(6);
 
     /* 5. 重新使能 TxPDO1 (写入正常的 COB-ID，Bit 31 清 0) */
     err = CANopen_SDO_Write32(node, 0x1800, 0x01, cob_id);
     if (err != CO_OK) return err;
-	
+	delay_ms(6);
 
     return CO_OK;
 }
@@ -959,33 +1068,33 @@ CO_Err_t CIA402_MapTxPDO1_StatuswordAndActualPos(CIA402_Node_t *node)
     /* 1. 禁用 TxPDO1 (向通信参数 0x1800 sub 01 写入 Bit31 置 1 的 COB-ID) */
     err = CANopen_SDO_Write32(node, 0x1800, 0x01, cob_id | 0x80000000U);
     if (err != CO_OK) return err;
+	delay_ms(6);
 	
-
     /* 2. 将 TxPDO1 映射参数 0x1A00 sub 00 设置为 0 (清空当前映射表) */
     err = CANopen_SDO_Write8(node, 0x1A00, 0x00, 0x00);
     if (err != CO_OK) return err;
+	delay_ms(6);
 	
-
     /* 3. 写入第 1 个映射对象：0x6041 (状态字，16位 = 0x10) -> 0x60410010U */
     err = CANopen_SDO_Write32(node, 0x1A00, 0x01, 0x60410010U);
     if (err != CO_OK) return err;
+	delay_ms(6);
 	
-
     /* 4. 写入第 2 个映射对象：0x6064 (实际位置，32位 = 0x20) -> 0x60640020U */
     err = CANopen_SDO_Write32(node, 0x1A00, 0x02, 0x60640020U);
     if (err != CO_OK) return err;
+	delay_ms(6);
 	
-
     /* 5. 将映射参数 0x1A00 sub 00 设置为 2 (声明当前 TxPDO1 包含 2 个映射对象) */
     err = CANopen_SDO_Write8(node, 0x1A00, 0x00, 0x02);
     if (err != CO_OK) return err;
-	
+	delay_ms(6);
 
     /* 6. 重新使能 TxPDO1 (写入正常的 COB-ID，Bit 31 清 0) */
     err = CANopen_SDO_Write32(node, 0x1800, 0x01, cob_id);
     if (err != CO_OK) return err;
+	delay_ms(6);
 	
-
     return CO_OK;
 }
 
@@ -999,27 +1108,27 @@ CO_Err_t CIA402_MapRxPDO2_OnlyMode(CIA402_Node_t *node)
     /* 1. 禁用 RxPDO2 (0x1401 sub 01) */
     err = CANopen_SDO_Write32(node, 0x1401, 0x01, cob_id | 0x80000000U);
     if (err != CO_OK) return err;
-	
+	delay_ms(6);
 
     /* 2. 清空映射表 (0x1601 sub 00 = 0) */
     err = CANopen_SDO_Write8(node, 0x1601, 0x00, 0x00);
     if (err != CO_OK) return err;
-	
+	delay_ms(6);
 
     /* 3. 写入 0x6060 (8位 = 0x08) -> 0x60600008U */
     err = CANopen_SDO_Write32(node, 0x1601, 0x01, 0x60600008U);
     if (err != CO_OK) return err;
-	
+	delay_ms(6);
 
     /* 4. 设置映射个数为 1 */
     err = CANopen_SDO_Write8(node, 0x1601, 0x00, 0x01);
     if (err != CO_OK) return err;
-	
+	delay_ms(6);
 
     /* 5. 重新使能 RxPDO2 */
     err = CANopen_SDO_Write32(node, 0x1401, 0x01, cob_id);
     if (err != CO_OK) return err;
-	
+	delay_ms(6);
 
     return CO_OK;
 }
@@ -1049,32 +1158,32 @@ CO_Err_t CIA402_MapRxPDO2_ProfileAccelAndDecel(CIA402_Node_t *node)
     /* 1. 禁用 RxPDO2 (向通信参数 0x1401 sub 01 写入 Bit31 置 1 的 COB-ID) */
     err = CANopen_SDO_Write32(node, 0x1401, 0x01, cob_id | 0x80000000U);
     if (err != CO_OK) return err;
-	
+	delay_ms(6);
 
     /* 2. 将 RxPDO2 映射参数 0x1601 sub 00 设置为 0 (清空当前映射表) */
     err = CANopen_SDO_Write8(node, 0x1601, 0x00, 0x00);
     if (err != CO_OK) return err;
-	
+	delay_ms(6);
 
     /* 3. 写入第 1 个映射对象：0x6083 (轮廓加速度，32位 = 0x20) -> 0x60830020U */
     err = CANopen_SDO_Write32(node, 0x1601, 0x01, 0x60830020U);
     if (err != CO_OK) return err;
-	
+	delay_ms(6);
 
     /* 4. 写入第 2 个映射对象：0x6084 (轮廓减速度，32位 = 0x20) -> 0x60840020U */
     err = CANopen_SDO_Write32(node, 0x1601, 0x02, 0x60840020U);
     if (err != CO_OK) return err;
-	
+	delay_ms(6);
 
     /* 5. 将映射参数 0x1601 sub 00 设置为 2 (声明当前 RxPDO2 包含 2 个映射对象) */
     err = CANopen_SDO_Write8(node, 0x1601, 0x00, 0x02);
     if (err != CO_OK) return err;
-	
+	delay_ms(6);
 
     /* 6. 重新使能 RxPDO2 (写入正常的 COB-ID，Bit 31 清 0) */
     err = CANopen_SDO_Write32(node, 0x1401, 0x01, cob_id);
     if (err != CO_OK) return err;
-	
+	delay_ms(6);
 
     return CO_OK;
 }
@@ -1120,27 +1229,27 @@ CO_Err_t CIA402_MapRxPDO2_OnlyProfileVel(CIA402_Node_t *node)
     /* 1. 禁用 RxPDO2 (向通信参数 0x1401 sub 01 写入 Bit31 置 1 的 COB-ID) */
     err = CANopen_SDO_Write32(node, 0x1401, 0x01, cob_id | 0x80000000U);
     if (err != CO_OK) return err;
-	
+	delay_ms(6);
 
     /* 2. 将 RxPDO2 映射参数 0x1601 sub 00 设置为 0 (清空当前映射表) */
     err = CANopen_SDO_Write8(node, 0x1601, 0x00, 0x00);
     if (err != CO_OK) return err;
-	
+	delay_ms(6);
 
     /* 3. 写入唯一的映射对象：0x6081 (轮廓速度，32位 = 0x20) -> 组合格式: 0x60810020U */
     err = CANopen_SDO_Write32(node, 0x1601, 0x01, 0x60810020U);
     if (err != CO_OK) return err;
-	
+	delay_ms(6);
 
     /* 4. 将映射参数 0x1601 sub 00 设置为 1 (声明当前 RxPDO2 仅包含 1 个映射对象) */
     err = CANopen_SDO_Write8(node, 0x1601, 0x00, 0x01);
     if (err != CO_OK) return err;
-	
+	delay_ms(6);
 
     /* 5. 重新使能 RxPDO2 (写入正常的 COB-ID，Bit 31 清 0) */
     err = CANopen_SDO_Write32(node, 0x1401, 0x01, cob_id);
     if (err != CO_OK) return err;
-	
+	delay_ms(6);
 
     return CO_OK;
 }
@@ -1181,27 +1290,27 @@ CO_Err_t CIA402_MapTxPDO2_OnlyActualPos(CIA402_Node_t *node)
     /* 1. 禁用 TxPDO2 (向通信参数 0x1801 sub 01 写入 Bit31 置 1 的 COB-ID) */
     err = CANopen_SDO_Write32(node, 0x1801, 0x01, cob_id | 0x80000000U);
     if (err != CO_OK) return err;
-	
+	delay_ms(6);
 
     /* 2. 将 TxPDO2 映射参数 0x1A01 sub 00 设置为 0 (清空当前映射表) */
     err = CANopen_SDO_Write8(node, 0x1A01, 0x00, 0x00);
     if (err != CO_OK) return err;
-	
+	delay_ms(6);
 
     /* 3. 写入唯一的映射对象：0x6064 (实际位置，32位 = 0x20) -> 组合格式: 0x60640020U */
     err = CANopen_SDO_Write32(node, 0x1A01, 0x01, 0x60640020U);
     if (err != CO_OK) return err;
-	
+	delay_ms(6);
 
     /* 4. 将映射参数 0x1A01 sub 00 设置为 1 (声明当前 TxPDO2 仅包含 1 个映射对象) */
     err = CANopen_SDO_Write8(node, 0x1A01, 0x00, 0x01);
     if (err != CO_OK) return err;
-	
+	delay_ms(6);
 
     /* 5. 重新使能 TxPDO2 (写入正常的 COB-ID，Bit 31 清 0) */
     err = CANopen_SDO_Write32(node, 0x1801, 0x01, cob_id);
     if (err != CO_OK) return err;
-	
+	delay_ms(6);
 
     return CO_OK;
 }
@@ -1216,28 +1325,27 @@ CO_Err_t CIA402_MapRxPDO3_OnlyPos(CIA402_Node_t *node)
     /* 1. 禁用 RxPDO3 (0x1402 sub 01) */
     err = CANopen_SDO_Write32(node, 0x1402, 0x01, cob_id | 0x80000000U);
     if (err != CO_OK) return err;
-	
+	delay_ms(6);
 
     /* 2. 清空映射表 (0x1602 sub 00 = 0) */
     err = CANopen_SDO_Write8(node, 0x1602, 0x00, 0x00);
     if (err != CO_OK) return err;
-	
+	delay_ms(6);
 
     /* 3. 写入 0x607A (32位 = 0x20) -> 0x607A0020U */
     err = CANopen_SDO_Write32(node, 0x1602, 0x01, 0x607A0020U);
     if (err != CO_OK) return err;
-	
+	delay_ms(6);
 
     /* 4. 设置映射个数为 1 */
     err = CANopen_SDO_Write8(node, 0x1602, 0x00, 0x01);
     if (err != CO_OK) return err;
-
-	
+	delay_ms(6);
 
     /* 5. 重新使能 RxPDO3 */
     err = CANopen_SDO_Write32(node, 0x1402, 0x01, cob_id);
     if (err != CO_OK) return err;
-	
+	delay_ms(6);
 
     return CO_OK;
 }
@@ -1269,27 +1377,27 @@ CO_Err_t CIA402_MapRxPDO3_OnlyControlword(CIA402_Node_t *node)
     /* 1. 禁用 RxPDO3 (向通信参数 0x1402 sub 01 写入 Bit31 置 1 的 COB-ID) */
     err = CANopen_SDO_Write32(node, 0x1402, 0x01, cob_id | 0x80000000U);
     if (err != CO_OK) return err;
-	
+	delay_ms(6);
 
     /* 2. 将 RxPDO3 映射参数 0x1602 sub 00 设置为 0 (清空当前映射表) */
     err = CANopen_SDO_Write8(node, 0x1602, 0x00, 0x00);
     if (err != CO_OK) return err;
-	
+	delay_ms(6);
 
     /* 3. 写入唯一的映射对象：0x6040 (控制字，16位 = 0x10) -> 组合格式: 0x60400010U */
     err = CANopen_SDO_Write32(node, 0x1602, 0x01, 0x60400010U);
     if (err != CO_OK) return err;
-	
+	delay_ms(6);
 
     /* 4. 将映射参数 0x1602 sub 00 设置为 1 (声明当前 RxPDO3 仅包含 1 个映射对象) */
     err = CANopen_SDO_Write8(node, 0x1602, 0x00, 0x01);
     if (err != CO_OK) return err;
-	
+	delay_ms(6);
 
     /* 5. 重新使能 RxPDO3 (写入正常的 COB-ID，Bit 31 清 0) */
     err = CANopen_SDO_Write32(node, 0x1402, 0x01, cob_id);
     if (err != CO_OK) return err;
-	
+	delay_ms(6);
 
     return CO_OK;
 }
@@ -1331,27 +1439,27 @@ CO_Err_t CIA402_MapRxPDO3_OnlyTargetPos(CIA402_Node_t *node)
     /* 1. 禁用 RxPDO3 (向通信参数 0x1402 sub 01 写入 Bit31 置 1 的 COB-ID) */
     err = CANopen_SDO_Write32(node, 0x1402, 0x01, cob_id | 0x80000000U);
     if (err != CO_OK) return err;
-	
+	delay_ms(6);
 
     /* 2. 将 RxPDO3 映射参数 0x1602 sub 00 设置为 0 (清空当前映射表) */
     err = CANopen_SDO_Write8(node, 0x1602, 0x00, 0x00);
     if (err != CO_OK) return err;
-	
+	delay_ms(6);
 
     /* 3. 写入唯一的映射对象：0x607A (目标位置，32位 = 0x20) -> 组合格式: 0x607A0020U */
     err = CANopen_SDO_Write32(node, 0x1602, 0x01, 0x607A0020U);
     if (err != CO_OK) return err;
-	
+	delay_ms(6);
 
     /* 4. 将映射参数 0x1602 sub 00 设置为 1 (声明当前 RxPDO3 仅包含 1 个映射对象) */
     err = CANopen_SDO_Write8(node, 0x1602, 0x00, 0x01);
     if (err != CO_OK) return err;
-	
+	delay_ms(6);
 
     /* 5. 重新使能 RxPDO3 (写入正常的 COB-ID，Bit 31 清 0) */
     err = CANopen_SDO_Write32(node, 0x1402, 0x01, cob_id);
     if (err != CO_OK) return err;
-	
+	delay_ms(6);
 
     return CO_OK;
 }
@@ -1392,32 +1500,32 @@ CO_Err_t CIA402_MapRxPDO3_ProfileAccelAndDecel(CIA402_Node_t *node)
     /* 1. 禁用 RxPDO3 (向通信参数 0x1402 sub 01 写入 Bit31 置 1 的 COB-ID) */
     err = CANopen_SDO_Write32(node, 0x1402, 0x01, cob_id | 0x80000000U);
     if (err != CO_OK) return err;
-	
+	delay_ms(6);
 
     /* 2. 将 RxPDO3 映射参数 0x1602 sub 00 设置为 0 (清空当前映射表) */
     err = CANopen_SDO_Write8(node, 0x1602, 0x00, 0x00);
     if (err != CO_OK) return err;
-	
+	delay_ms(6);
 
     /* 3. 写入第 1 个映射对象：0x6083 (轮廓加速度，32位 = 0x20) -> 0x60830020U */
     err = CANopen_SDO_Write32(node, 0x1602, 0x01, 0x60830020U);
     if (err != CO_OK) return err;
-	
+	delay_ms(6);
 
     /* 4. 写入第 2 个映射对象：0x6084 (轮廓减速度，32位 = 0x20) -> 0x60840020U */
     err = CANopen_SDO_Write32(node, 0x1602, 0x02, 0x60840020U);
     if (err != CO_OK) return err;
-	
+	delay_ms(6);
 
     /* 5. 将映射参数 0x1602 sub 00 设置为 2 (声明当前 RxPDO3 包含 2 个映射对象) */
     err = CANopen_SDO_Write8(node, 0x1602, 0x00, 0x02);
     if (err != CO_OK) return err;
-	
+	delay_ms(6);
 
     /* 6. 重新使能 RxPDO3 (写入正常的 COB-ID，Bit 31 清 0) */
     err = CANopen_SDO_Write32(node, 0x1402, 0x01, cob_id);
     if (err != CO_OK) return err;
-	
+	delay_ms(6);
 
     return CO_OK;
 }
@@ -1458,27 +1566,27 @@ CO_Err_t CIA402_MapRxPDO4_OnlyVel(CIA402_Node_t *node)
     /* 1. 禁用 RxPDO4 (0x1403 sub 01) */
     err = CANopen_SDO_Write32(node, 0x1403, 0x01, cob_id | 0x80000000U);
     if (err != CO_OK) return err;
-	
+	delay_ms(6);
 
     /* 2. 清空映射表 (0x1603 sub 00 = 0) */
     err = CANopen_SDO_Write8(node, 0x1603, 0x00, 0x00);
     if (err != CO_OK) return err;
-	
+	delay_ms(6);
 
     /* 3. 写入 0x60FF (32位 = 0x20) -> 0x60FF0020U */
     err = CANopen_SDO_Write32(node, 0x1603, 0x01, 0x60FF0020U);
     if (err != CO_OK) return err;
-	
+	delay_ms(6);
 
     /* 4. 设置映射个数为 1 */
     err = CANopen_SDO_Write8(node, 0x1603, 0x00, 0x01);
     if (err != CO_OK) return err;
-	
+	delay_ms(6);
 
     /* 5. 重新使能 RxPDO4 */
     err = CANopen_SDO_Write32(node, 0x1403, 0x01, cob_id);
     if (err != CO_OK) return err;
-	
+	delay_ms(6);
 
     return CO_OK;
 }

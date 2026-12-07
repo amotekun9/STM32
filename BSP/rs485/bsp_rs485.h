@@ -6,11 +6,7 @@ extern "C" {
 #endif
 
 #include "stm32f1xx_hal.h"
-#include "ring_buffer.h"  /* 通用无锁环形队列 */
-#include <stdbool.h>
-#include <stdint.h>
-#include "bsp_delay.h"
-
+#include "ring_buffer.h"
 
 /*********************** 缓冲区容量配置 ***********************/
 #define RS485_RX_DMA_BUF_SIZE   256U   /* DMA 物理直写缓冲区大小 */

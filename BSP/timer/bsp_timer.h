@@ -6,15 +6,6 @@ extern "C" {
 #endif
 	
 #include "stm32f1xx_hal.h"
-#include "bsp_usart.h"
-#include "bsp_rs485.h"
-#include "biss_coder.h"
-#include "canopen.h"
-#include "vfd_driver.h"
-
-#define BASIC_TIM1                       TIM1
-#define BASIC_TIM1_HANDLE  				 htim1
-extern TIM_HandleTypeDef BASIC_TIM1_HANDLE;
 
 #define BASIC_TIM6                       TIM6
 #define BASIC_TIM6_HANDLE  				 htim6
